@@ -221,24 +221,25 @@ GitHub: [meghavardinip](https://github.com/meghavardinip)
 
 *Developed as part of BCSE302L – Database Systems.*
 
+
 ## Application Screenshots
 
 ### Login Page
-![SIMS Login](mkdir%20screenshots/login.png)
+![SIMS Login](<mkdir screenshots/login.png>)
 
 ### Student Dashboard
-![Student Dashboard](mkdir%20screenshots/student-dashboard.png)
+![Student Dashboard](<mkdir screenshots/student-dashboard.png>)
 
 ### Student Applications
-![Student Applications](mkdir%20screenshots/applications.png)
+![Student Applications](<mkdir screenshots/applications.png>)
 
 ### Faculty Dashboard
-![Faculty Dashboard](mkdir%20screenshots/faculty-dashboard.png)
+![Faculty Dashboard](<mkdir screenshots/faculty-dashboard.png>)
 
 ### Faculty Approvals
-![Faculty Approvals](mkdir%20screenshots/Approvals.png)
+![Faculty Approvals](<mkdir screenshots/Approvals.png>)
 
 ### Admin Dashboard
-![Admin Dashboard](mkdir%20screenshots/admin-dashboard.png)
+![Admin Dashboard](<mkdir screenshots/admin-dashboard.png>)
 
 
