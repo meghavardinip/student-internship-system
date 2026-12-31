@@ -242,4 +242,3 @@ GitHub: [meghavardinip](https://github.com/meghavardinip)
 ### Admin Dashboard
 ![Admin Dashboard](<mkdir screenshots/admin-dashboard.png>)
 
-
