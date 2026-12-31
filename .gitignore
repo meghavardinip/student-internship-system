@@ -1,6 +1,24 @@
+# Environment variables
 .env
+.env.*
+!.env.example
+
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
 .venv/
 venv/
+.pytest_cache/
+.coverage
+
+# Node.js
+node_modules/
+
+# Frontend build
+dist/
+
+# Logs
+*.log
+
+# Sensitive project files
 TEST_CREDENTIALS.md

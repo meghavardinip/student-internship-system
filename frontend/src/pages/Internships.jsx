@@ -1,190 +1,615 @@
-import { useEffect, useState } from 'react'
+
+import { useContext, useEffect, useState } from 'react'
 import api from '../api'
+import { AuthContext } from '../AuthContext'
 
 export default function Internships() {
+  const { user } = useContext(AuthContext)
+
   const [companies, setCompanies] = useState([])
   const [internships, setInternships] = useState([])
-  const [tab, setTab] = useState('companies')
-  const [companyForm, setCompanyForm] = useState({ company_name: '', city: '', state: '' })
-  const [internshipForm, setInternshipForm] = useState({ title: '', duration: '', stipend: '', company_id: '' })
+  const [tab, setTab] = useState('internships')
+
+  const [companyForm, setCompanyForm] = useState({
+    company_name: '',
+    city: '',
+    state: '',
+  })
+
+  const [internshipForm, setInternshipForm] = useState({
+    title: '',
+    duration: '',
+    stipend: '',
+    company_id: '',
+  })
+
   const [eligibility, setEligibility] = useState([])
   const [selectedId, setSelectedId] = useState(null)
-  const [status, setStatus] = useState('')
+  const [message, setMessage] = useState({ text: '', type: '' })
+  const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+
+  const isAdmin = user?.role === 'Admin'
+
+  const notify = (text, type = 'success') => {
+    setMessage({ text, type })
+  }
+
+  const fetchCompanies = async () => {
+    try {
+      const response = await api.get('/companies')
+      setCompanies(response.data.data || [])
+    } catch {
+      notify('Unable to load companies.', 'error')
+    }
+  }
+
+  const fetchInternships = async () => {
+    try {
+      const response = await api.get('/internships')
+      setInternships(response.data.data || [])
+    } catch {
+      notify('Unable to load internships.', 'error')
+    }
+  }
+
+  const loadData = async () => {
+    setLoading(true)
+    await Promise.all([fetchCompanies(), fetchInternships()])
+    setLoading(false)
+  }
 
   useEffect(() => {
-    fetchCompanies()
-    fetchInternships()
+    loadData()
   }, [])
 
-  const fetchCompanies = () => api.get('/companies').then((res) => setCompanies(res.data.data || [])).catch(() => setStatus('Unable to load companies.'))
-  const fetchInternships = () => api.get('/internships').then((res) => setInternships(res.data.data || [])).catch(() => setStatus('Unable to load internships.'))
+  const createCompany = async (event) => {
+    event.preventDefault()
+    setSubmitting(true)
 
-  const createCompany = () => {
-    api.post('/companies', companyForm)
-      .then(() => {
-        setStatus('Company added successfully.')
-        setCompanyForm({ company_name: '', city: '', state: '' })
-        fetchCompanies()
+    try {
+      await api.post('/companies', companyForm)
+
+      notify('Company added successfully.')
+
+      setCompanyForm({
+        company_name: '',
+        city: '',
+        state: '',
       })
-      .catch((err) => setStatus(err.response?.data?.detail || 'Create company failed.'))
+
+      await fetchCompanies()
+    } catch (error) {
+      notify(
+        error.response?.data?.detail || 'Unable to create company.',
+        'error'
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  const deactivateCompany = (company_id) => {
-    api.put(`/companies/${company_id}/deactivate`)
-      .then(() => {
-        setStatus('Company deactivated.')
-        fetchCompanies()
-      })
-      .catch((err) => setStatus(err.response?.data?.detail || 'Deactivate failed.'))
+  const deactivateCompany = async (id) => {
+    if (!window.confirm('Are you sure you want to deactivate this company?')) {
+      return
+    }
+
+    try {
+      await api.put(`/companies/${id}/deactivate`)
+      notify('Company deactivated successfully.')
+      await fetchCompanies()
+    } catch (error) {
+      notify(
+        error.response?.data?.detail || 'Unable to deactivate company.',
+        'error'
+      )
+    }
   }
 
-  const createInternship = () => {
-    api.post('/internships', { ...internshipForm, stipend: Number(internshipForm.stipend), company_id: Number(internshipForm.company_id) })
-      .then(() => {
-        setStatus('Internship added.')
-        setInternshipForm({ title: '', duration: '', stipend: '', company_id: '' })
-        fetchInternships()
+  const createInternship = async (event) => {
+    event.preventDefault()
+
+    if (!internshipForm.company_id) {
+      notify('Please select a company.', 'error')
+      return
+    }
+
+    setSubmitting(true)
+
+    try {
+      await api.post('/internships', {
+        ...internshipForm,
+        stipend: Number(internshipForm.stipend),
+        company_id: Number(internshipForm.company_id),
       })
-      .catch((err) => setStatus(err.response?.data?.detail || 'Create internship failed.'))
+
+      notify('Internship added successfully.')
+
+      setInternshipForm({
+        title: '',
+        duration: '',
+        stipend: '',
+        company_id: '',
+      })
+
+      await fetchInternships()
+    } catch (error) {
+      notify(
+        error.response?.data?.detail || 'Unable to create internship.',
+        'error'
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  const toggleInternship = (id) => {
-    api.put(`/internships/${id}/toggle`)
-      .then(() => {
-        setStatus('Internship state toggled.')
-        fetchInternships()
-      })
-      .catch((err) => setStatus(err.response?.data?.detail || 'Toggle failed.'))
+  const toggleInternship = async (id) => {
+    try {
+      await api.put(`/internships/${id}/toggle`)
+      notify('Internship availability updated.')
+      await fetchInternships()
+    } catch (error) {
+      notify(
+        error.response?.data?.detail || 'Unable to update internship.',
+        'error'
+      )
+    }
   }
 
-  const viewEligibility = (id) => {
-    api.get(`/internships/${id}/eligibility`)
-      .then((res) => {
-        setEligibility(res.data.data || [])
-        setSelectedId(id)
-      })
-      .catch(() => setStatus('Unable to load eligibility.'))
+  const viewEligibility = async (id) => {
+    try {
+      const response = await api.get(`/internships/${id}/eligibility`)
+      setEligibility(response.data.data || [])
+      setSelectedId(id)
+    } catch {
+      notify('Unable to load eligibility requirements.', 'error')
+    }
   }
+
+  const closeEligibility = () => {
+    setSelectedId(null)
+    setEligibility([])
+  }
+
+  const activeCompanies = companies.filter(
+    (company) => company.is_active === 1 || company.is_active === true || company.is_active === 'Y'
+  )
+
+  const activeInternships = internships.filter(
+    (internship) => internship.is_active === 1 || internship.is_active === true || internship.is_active === 'Y'
+  )
+
+  const isActive = (value) =>
+    value === 1 || value === true || value === 'Y'
 
   return (
-    <div className="page-shell">
-      <div className="page-header">
-        <h2>Internships</h2>
-        <p>Manage companies, internships, and eligibility requirements.</p>
+    <div className="page-shell internships-page">
+
+      <div className="internships-intro">
+        <div>
+          <h2>Internships & Companies</h2>
+          <p>
+            Explore internship opportunities and company information.
+          </p>
+        </div>
+
+        <div className="internships-summary">
+          <div>
+            <span>Companies</span>
+            <strong>{companies.length}</strong>
+          </div>
+          <div>
+            <span>Internships</span>
+            <strong>{internships.length}</strong>
+          </div>
+        </div>
       </div>
 
-      {status && <div className="alert info">{status}</div>}
+      {message.text && (
+        <div className={`internships-alert ${message.type}`}>
+          <span>{message.type === 'success' ? '✓' : '!'}</span>
+          {message.text}
+          <button onClick={() => setMessage({ text: '', type: '' })}>
+            ×
+          </button>
+        </div>
+      )}
 
-      <div className="tab-row">
-        <button className={tab === 'companies' ? 'tab active' : 'tab'} onClick={() => setTab('companies')}>Companies</button>
-        <button className={tab === 'internships' ? 'tab active' : 'tab'} onClick={() => setTab('internships')}>Internships</button>
+      <div className="internships-tabs">
+        <button
+          className={tab === 'internships' ? 'internship-tab active' : 'internship-tab'}
+          onClick={() => {
+            setTab('internships')
+            closeEligibility()
+          }}
+        >
+          <span>▣</span>
+          Internship Opportunities
+          <span className="internship-tab-count">{internships.length}</span>
+        </button>
+
+        <button
+          className={tab === 'companies' ? 'internship-tab active' : 'internship-tab'}
+          onClick={() => {
+            setTab('companies')
+            closeEligibility()
+          }}
+        >
+          <span>▤</span>
+          Companies
+          <span className="internship-tab-count">{companies.length}</span>
+        </button>
       </div>
 
-      {tab === 'companies' ? (
-        <>
-          <div className="panel-row">
-            <div className="panel-card small-panel">
-              <h3>Add Company</h3>
-              <label>Name<input value={companyForm.company_name} onChange={(e) => setCompanyForm({ ...companyForm, company_name: e.target.value })} /></label>
-              <label>City<input value={companyForm.city} onChange={(e) => setCompanyForm({ ...companyForm, city: e.target.value })} /></label>
-              <label>State<input value={companyForm.state} onChange={(e) => setCompanyForm({ ...companyForm, state: e.target.value })} /></label>
-              <button onClick={createCompany}>Add Company</button>
-            </div>
-          </div>
-
-          <div className="section-card">
-            <h3>Company List</h3>
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>ID</th>
-                    <th>Name</th>
-                    <th>City</th>
-                    <th>State</th>
-                    <th>Active</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {companies.map((row) => (
-                    <tr key={row.company_id}>
-                      <td>{row.company_id}</td>
-                      <td>{row.company_name}</td>
-                      <td>{row.city}</td>
-                      <td>{row.state}</td>
-                      <td>{row.is_active}</td>
-                      <td><button className="danger" onClick={() => deactivateCompany(row.company_id)}>Deactivate</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </>
+      {loading ? (
+        <div className="internships-loading">
+          <div className="loading-spinner" />
+          <p>Loading information...</p>
+        </div>
       ) : (
         <>
-          <div className="panel-row">
-            <div className="panel-card small-panel">
-              <h3>Add Internship</h3>
-              <label>Title<input value={internshipForm.title} onChange={(e) => setInternshipForm({ ...internshipForm, title: e.target.value })} /></label>
-              <label>Duration<input value={internshipForm.duration} onChange={(e) => setInternshipForm({ ...internshipForm, duration: e.target.value })} /></label>
-              <label>Stipend<input type="number" value={internshipForm.stipend} onChange={(e) => setInternshipForm({ ...internshipForm, stipend: e.target.value })} /></label>
-              <label>Company<select value={internshipForm.company_id} onChange={(e) => setInternshipForm({ ...internshipForm, company_id: e.target.value })}>
-                <option value="">Select company</option>
-                {companies.map((company) => <option key={company.company_id} value={company.company_id}>{company.company_name}</option>)}
-              </select></label>
-              <button onClick={createInternship}>Add Internship</button>
-            </div>
-          </div>
+          {tab === 'companies' && (
+            <>
+              {isAdmin && (
+                <section className="internships-panel">
+                  <div className="internships-panel-heading">
+                    <div>
+                      <h3>Add a Company</h3>
+                      <p>Register a new organization in the internship portal.</p>
+                    </div>
+                    <span className="internship-heading-icon">＋</span>
+                  </div>
 
-          <div className="section-card">
-            <h3>Internship List</h3>
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>ID</th>
-                    <th>Title</th>
-                    <th>Duration</th>
-                    <th>Stipend</th>
-                    <th>Company</th>
-                    <th>Active</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {internships.map((row) => (
-                    <tr key={row.internship_id}>
-                      <td>{row.internship_id}</td>
-                      <td>{row.title}</td>
-                      <td>{row.duration}</td>
-                      <td>{row.stipend}</td>
-                      <td>{row.company_name}</td>
-                      <td>{row.is_active}</td>
-                      <td>
-                        <button className="secondary" onClick={() => toggleInternship(row.internship_id)}>Toggle</button>
-                        <button className="secondary" onClick={() => viewEligibility(row.internship_id)}>Eligibility</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                  <form className="company-form" onSubmit={createCompany}>
+                    <div className="internship-field">
+                      <label htmlFor="company-name">Company Name</label>
+                      <input
+                        id="company-name"
+                        value={companyForm.company_name}
+                        onChange={(event) =>
+                          setCompanyForm({
+                            ...companyForm,
+                            company_name: event.target.value,
+                          })
+                        }
+                        placeholder="Enter company name"
+                        required
+                      />
+                    </div>
 
-          {selectedId && (
-            <div className="section-card">
-              <h3>Eligibility for Internship {selectedId}</h3>
-              <div className="chips">
-                {eligibility.map((item, index) => (
-                  <span key={`${item.type}-${index}`} className="chip">{item.type}: {item.value}</span>
-                ))}
-              </div>
-            </div>
+                    <div className="internship-field">
+                      <label htmlFor="company-city">City</label>
+                      <input
+                        id="company-city"
+                        value={companyForm.city}
+                        onChange={(event) =>
+                          setCompanyForm({
+                            ...companyForm,
+                            city: event.target.value,
+                          })
+                        }
+                        placeholder="Enter city"
+                      />
+                    </div>
+
+                    <div className="internship-field">
+                      <label htmlFor="company-state">State</label>
+                      <input
+                        id="company-state"
+                        value={companyForm.state}
+                        onChange={(event) =>
+                          setCompanyForm({
+                            ...companyForm,
+                            state: event.target.value,
+                          })
+                        }
+                        placeholder="Enter state"
+                      />
+                    </div>
+
+                    <button
+                      className="internships-primary-button"
+                      type="submit"
+                      disabled={submitting}
+                    >
+                      {submitting ? 'Adding...' : '+ Add Company'}
+                    </button>
+                  </form>
+                </section>
+              )}
+
+              <section className="internships-panel">
+                <div className="internships-panel-heading">
+                  <div>
+                    <h3>Company Directory</h3>
+                    <p>Organizations registered in the internship system.</p>
+                  </div>
+                  <span className="internships-record-count">
+                    {companies.length} Records
+                  </span>
+                </div>
+
+                <div className="internships-table-wrap">
+                  <table className="internships-table">
+                    <thead>
+                      <tr>
+                        <th>Company ID</th>
+                        <th>Company Name</th>
+                        <th>City</th>
+                        <th>State</th>
+                        <th>Status</th>
+                        {isAdmin && <th>Action</th>}
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {companies.map((company) => (
+                        <tr key={company.company_id}>
+                          <td className="internship-id">
+                            #{company.company_id}
+                          </td>
+                          <td className="internship-company-name">
+                            {company.company_name}
+                          </td>
+                          <td>{company.city || '—'}</td>
+                          <td>{company.state || '—'}</td>
+                          <td>
+                            <span className={`internship-status ${isActive(company.is_active) ? 'active' : 'inactive'}`}>
+                              {isActive(company.is_active) ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+
+                          {isAdmin && (
+                            <td>
+                              {isActive(company.is_active) ? (
+                                <button
+                                  className="internship-deactivate-button"
+                                  onClick={() => deactivateCompany(company.company_id)}
+                                >
+                                  Deactivate
+                                </button>
+                              ) : (
+                                <span className="internship-muted">Unavailable</span>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+
+                      {!companies.length && (
+                        <tr>
+                          <td colSpan={isAdmin ? 6 : 5} className="internships-empty">
+                            No companies found.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
+          )}
+
+          {tab === 'internships' && (
+            <>
+              {isAdmin && (
+                <section className="internships-panel">
+                  <div className="internships-panel-heading">
+                    <div>
+                      <h3>Create an Internship</h3>
+                      <p>Add a new internship opportunity to the portal.</p>
+                    </div>
+                    <span className="internship-heading-icon">＋</span>
+                  </div>
+
+                  <form className="internship-create-form" onSubmit={createInternship}>
+                    <div className="internship-field">
+                      <label htmlFor="internship-title">Internship Title</label>
+                      <input
+                        id="internship-title"
+                        value={internshipForm.title}
+                        onChange={(event) =>
+                          setInternshipForm({
+                            ...internshipForm,
+                            title: event.target.value,
+                          })
+                        }
+                        placeholder="e.g. Software Developer Intern"
+                        required
+                      />
+                    </div>
+
+                    <div className="internship-field">
+                      <label htmlFor="internship-duration">Duration</label>
+                      <input
+                        id="internship-duration"
+                        value={internshipForm.duration}
+                        onChange={(event) =>
+                          setInternshipForm({
+                            ...internshipForm,
+                            duration: event.target.value,
+                          })
+                        }
+                        placeholder="e.g. 3 months"
+                        required
+                      />
+                    </div>
+
+                    <div className="internship-field">
+                      <label htmlFor="internship-stipend">Stipend (₹)</label>
+                      <input
+                        id="internship-stipend"
+                        type="number"
+                        min="0"
+                        value={internshipForm.stipend}
+                        onChange={(event) =>
+                          setInternshipForm({
+                            ...internshipForm,
+                            stipend: event.target.value,
+                          })
+                        }
+                        placeholder="Enter stipend"
+                        required
+                      />
+                    </div>
+
+                    <div className="internship-field">
+                      <label htmlFor="internship-company">Company</label>
+                      <select
+                        id="internship-company"
+                        value={internshipForm.company_id}
+                        onChange={(event) =>
+                          setInternshipForm({
+                            ...internshipForm,
+                            company_id: event.target.value,
+                          })
+                        }
+                        required
+                      >
+                        <option value="">Select company</option>
+                        {activeCompanies.map((company) => (
+                          <option
+                            key={company.company_id}
+                            value={company.company_id}
+                          >
+                            {company.company_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <button
+                      className="internships-primary-button"
+                      type="submit"
+                      disabled={submitting}
+                    >
+                      {submitting ? 'Creating...' : '+ Create Internship'}
+                    </button>
+                  </form>
+                </section>
+              )}
+
+              <section className="internships-panel">
+                <div className="internships-panel-heading">
+                  <div>
+                    <h3>Internship Opportunities</h3>
+                    <p>Browse available internships and their details.</p>
+                  </div>
+                  <span className="internships-record-count">
+                    {internships.length} Records
+                  </span>
+                </div>
+
+                <div className="internships-table-wrap">
+                  <table className="internships-table">
+                    <thead>
+                      <tr>
+                        <th>ID</th>
+                        <th>Internship</th>
+                        <th>Duration</th>
+                        <th>Stipend</th>
+                        <th>Company</th>
+                        <th>Status</th>
+                        <th>Eligibility</th>
+                        {isAdmin && <th>Manage</th>}
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {internships.map((internship) => (
+                        <tr key={internship.internship_id}>
+                          <td className="internship-id">
+                            #{internship.internship_id}
+                          </td>
+                          <td className="internship-company-name">
+                            {internship.title}
+                          </td>
+                          <td>{internship.duration}</td>
+                          <td className="internship-stipend">
+                            ₹{Number(internship.stipend || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td>{internship.company_name || '—'}</td>
+                          <td>
+                            <span className={`internship-status ${isActive(internship.is_active) ? 'active' : 'inactive'}`}>
+                              {isActive(internship.is_active) ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td>
+                            <button
+                              className="internship-view-button"
+                              onClick={() => viewEligibility(internship.internship_id)}
+                            >
+                              View criteria
+                            </button>
+                          </td>
+
+                          {isAdmin && (
+                            <td>
+                              <button
+                                className="internship-toggle-button"
+                                onClick={() => toggleInternship(internship.internship_id)}
+                              >
+                                Toggle status
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+
+                      {!internships.length && (
+                        <tr>
+                          <td colSpan={isAdmin ? 8 : 7} className="internships-empty">
+                            No internships found.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              {selectedId !== null && (
+                <section className="internships-panel eligibility-panel">
+                  <div className="internships-panel-heading">
+                    <div>
+                      <h3>Eligibility Requirements</h3>
+                      <p>
+                        Criteria for internship #{selectedId}.
+                      </p>
+                    </div>
+
+                    <button
+                      className="eligibility-close-button"
+                      onClick={closeEligibility}
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  {eligibility.length ? (
+                    <div className="eligibility-list">
+                      {eligibility.map((item, index) => (
+                        <div
+                          className="eligibility-item"
+                          key={`${item.type}-${index}`}
+                        >
+                          <span>{item.type}</span>
+                          <strong>{item.value}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="internships-empty">
+                      No eligibility requirements found for this internship.
+                    </div>
+                  )}
+                </section>
+              )}
+            </>
           )}
         </>
       )}
     </div>
   )
 }
+

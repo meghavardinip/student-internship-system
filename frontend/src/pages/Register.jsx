@@ -1,20 +1,9 @@
+
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '../api'
 
-const PasswordToggleIcon = ({ visible }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z" fill="none" stroke="currentColor" strokeWidth="2" />
-    {visible ? (
-      <circle cx="12" cy="12" r="3" fill="currentColor" />
-    ) : (
-      <line x1="2" y1="2" x2="22" y2="22" stroke="currentColor" strokeWidth="2" />
-    )}
-  </svg>
-)
-
 const initial = {
-  role: 'Student',
   username: '',
   first_name: '',
   last_name: '',
@@ -23,18 +12,41 @@ const initial = {
   password: '',
   confirmPassword: '',
   dept: '',
-  designation: '',
   cgpa: '',
   year_of_study: '',
 }
 
+function SimsLogo({ light = false }) {
+  return (
+    <div className="login-logo">
+      <div className="login-logo-mark">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <path d="M12 3L21 7.5L12 12L3 7.5L12 3Z" fill="white" />
+          <path d="M3 12.5L12 17L21 12.5" stroke="white" strokeWidth="2" strokeLinecap="round" />
+          <path d="M3 17L12 21.5L21 17" stroke="#DCEBFF" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      </div>
+      <div>
+        <div className={`login-logo-title ${light ? 'light' : ''}`}>SIMS</div>
+        <div className={`login-logo-subtitle ${light ? 'light' : ''}`}>
+          Internship OS
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function Register() {
   const [form, setForm] = useState(initial)
-  const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
+
+  const update = (field, value) => {
+    setForm((prev) => ({ ...prev, [field]: value }))
+  }
 
   const getPasswordStrength = (password) => {
     let strength = 0
@@ -46,15 +58,18 @@ export default function Register() {
     return strength
   }
 
-  const strengthLabels = ['Very Weak', 'Weak', 'Fair', 'Good', 'Strong', 'Very Strong']
-  const strengthClasses = ['very-weak', 'weak', 'fair', 'good', 'strong', 'very-strong']
+  const strengthLabels = [
+    'Very Weak', 'Weak', 'Fair', 'Good', 'Strong', 'Very Strong',
+  ]
 
-  const getPasswordStrengthLabel = (password) => strengthLabels[getPasswordStrength(password)]
-  const getPasswordStrengthPercent = (password) => Math.min((getPasswordStrength(password) / 5) * 100, 100)
+  const strengthClasses = [
+    'very-weak', 'weak', 'fair', 'good', 'strong', 'very-strong',
+  ]
+
+  const strength = getPasswordStrength(form.password)
 
   const handleSubmit = async (event) => {
     event.preventDefault()
-    setMessage('')
     setError('')
 
     if (form.password !== form.confirmPassword) {
@@ -62,13 +77,15 @@ export default function Register() {
       return
     }
 
-    if (getPasswordStrength(form.password) < 3) {
-      setError('Password is too weak. Use at least 8 characters with uppercase, lowercase, and numbers.')
+    if (strength < 3) {
+      setError(
+        'Password is too weak. Use at least 8 characters with uppercase, lowercase, and numbers.'
+      )
       return
     }
 
     const payload = {
-      role: form.role,
+      role: 'Student',
       username: form.username || undefined,
       first_name: form.first_name,
       last_name: form.last_name,
@@ -76,169 +93,307 @@ export default function Register() {
       gender: form.gender,
       password: form.password,
       dept: form.dept,
+      cgpa: Number(form.cgpa),
+      year_of_study: Number(form.year_of_study),
     }
 
-    if (form.role === 'Student') {
-      payload.cgpa = Number(form.cgpa)
-      payload.year_of_study = Number(form.year_of_study)
-    } else {
-      payload.designation = form.designation
-    }
+    setLoading(true)
 
     try {
       await api.post('/auth/register', payload)
-      setMessage('Registration complete. Please login with your email.')
-      setForm(initial)
       navigate('/login', { replace: true })
     } catch (err) {
       setError(err.response?.data?.detail || 'Registration failed.')
+    } finally {
+      setLoading(false)
     }
   }
 
   return (
-    <div className="login-shell">
-      <div className="auth-card">
-        <h2>Register</h2>
-        <p>Create a new Student, Faculty, or Admin account for the portal.</p>
+    <div className="login-page register-page">
 
-        {message && <div className="alert info">{message}</div>}
-        {error && <div className="alert error">{error}</div>}
+      <section className="login-artwork">
+        <div className="login-artwork-content">
+          <SimsLogo light />
 
-        <form onSubmit={handleSubmit}>
-          <label>
-            Role
-            <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-              <option value="Student">Student</option>
-              <option value="Faculty">Faculty</option>
-              <option value="Admin">Admin</option>
-            </select>
-          </label>
-
-          <label>
-            First Name
-            <input value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} required />
-          </label>
-
-          <label>
-            Last Name
-            <input value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} required />
-          </label>
-
-          <label>
-            Email
-            <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-          </label>
-
-          <label>
-            Username (optional)
-            <input
-              value={form.username}
-              onChange={(e) => setForm({ ...form, username: e.target.value })}
-              placeholder="Leave blank to use email (e.g. student@example.com)"
-            />
-          </label>
-
-          <label>
-            Password
-            <div className="password-field">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                required
-              />
-              <button type="button" onClick={() => setShowPassword(!showPassword)} className="toggle-password">
-                <PasswordToggleIcon visible={showPassword} />
-              </button>
+          <div className="login-hero">
+            <div className="login-platform-tag">
+              <span>✦</span>
+              University Internship Platform
             </div>
-            <div className="password-strength">
-              <div className="password-strength-label">
-                Strength: {form.password ? getPasswordStrengthLabel(form.password) : 'Too short'}
+
+            <h1>
+              Start your internship journey with SIMS.
+            </h1>
+
+            <p>
+              Create your student account and manage your internship
+              applications, faculty approvals, and academic progress
+              through one centralized platform.
+            </p>
+
+            <div className="login-highlights">
+              <div className="login-highlight">
+                <strong>Apply</strong>
+                <span>Find Opportunities</span>
               </div>
-              <div className="password-strength-meter">
-                <div
-                  className={`password-strength-bar strength-${strengthClasses[getPasswordStrength(form.password)]}`}
-                  style={{ width: `${getPasswordStrengthPercent(form.password)}%` }}
+
+              <div className="login-highlight">
+                <strong>Track</strong>
+                <span>Application Status</span>
+              </div>
+
+              <div className="login-highlight">
+                <strong>Manage</strong>
+                <span>Approvals</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="login-footer">
+            © 2026 SIMS • Academic Internship Operating System
+          </div>
+        </div>
+      </section>
+
+      <section className="login-form-section register-form-section">
+        <div className="login-card register-card">
+
+          <div className="login-mobile-logo">
+            <SimsLogo />
+          </div>
+
+          <div className="login-tabs">
+            <Link to="/login" className="login-tab">
+              Sign In
+            </Link>
+            <div className="login-tab active">
+              Register
+            </div>
+          </div>
+
+          <div className="login-heading">
+            <h2>Create account</h2>
+            <p>
+              Enter your details to create your student internship account.
+            </p>
+          </div>
+
+          {error && <div className="login-error">{error}</div>}
+
+          <form onSubmit={handleSubmit} className="register-form">
+
+            <div className="register-fields-grid">
+
+              <div className="login-field">
+                <label htmlFor="first_name">First Name</label>
+                <input
+                  id="first_name"
+                  value={form.first_name}
+                  onChange={(e) => update('first_name', e.target.value)}
+                  placeholder="First name"
+                  required
                 />
               </div>
-              <div className="password-criteria">
-                <div className={form.password.length >= 8 ? 'criteria met' : 'criteria'}>
-                  {form.password.length >= 8 ? '✓' : '○'} At least 8 characters
+
+              <div className="login-field">
+                <label htmlFor="last_name">Last Name</label>
+                <input
+                  id="last_name"
+                  value={form.last_name}
+                  onChange={(e) => update('last_name', e.target.value)}
+                  placeholder="Last name"
+                  required
+                />
+              </div>
+
+            </div>
+
+            <div className="login-field">
+              <label htmlFor="email">University Email</label>
+              <input
+                id="email"
+                type="email"
+                value={form.email}
+                onChange={(e) => update('email', e.target.value)}
+                placeholder="Enter your email"
+                autoComplete="email"
+                required
+              />
+            </div>
+
+            <div className="login-field">
+              <label htmlFor="username">Username (Optional)</label>
+              <input
+                id="username"
+                value={form.username}
+                onChange={(e) => update('username', e.target.value)}
+                placeholder="Leave blank to use email"
+                autoComplete="username"
+              />
+            </div>
+
+            <div className="register-fields-grid">
+
+              <div className="login-field">
+                <label htmlFor="gender">Gender</label>
+                <select
+                  id="gender"
+                  value={form.gender}
+                  onChange={(e) => update('gender', e.target.value)}
+                >
+                  <option>Male</option>
+                  <option>Female</option>
+                  <option>Other</option>
+                </select>
+              </div>
+
+              <div className="login-field">
+                <label htmlFor="dept">Department</label>
+                <input
+                  id="dept"
+                  value={form.dept}
+                  onChange={(e) => update('dept', e.target.value)}
+                  placeholder="e.g. CSE"
+                  required
+                />
+              </div>
+
+              <div className="login-field">
+                <label htmlFor="cgpa">CGPA</label>
+                <input
+                  id="cgpa"
+                  type="number"
+                  min="0"
+                  max="10"
+                  step="0.01"
+                  value={form.cgpa}
+                  onChange={(e) => update('cgpa', e.target.value)}
+                  placeholder="Enter CGPA"
+                  required
+                />
+              </div>
+
+              <div className="login-field">
+                <label htmlFor="year_of_study">Year of Study</label>
+                <input
+                  id="year_of_study"
+                  type="number"
+                  min="1"
+                  max="6"
+                  value={form.year_of_study}
+                  onChange={(e) => update('year_of_study', e.target.value)}
+                  placeholder="e.g. 3"
+                  required
+                />
+              </div>
+
+            </div>
+
+            <div className="login-field">
+              <label htmlFor="register-password">Password</label>
+
+              <div className="login-password-wrapper">
+                <input
+                  id="register-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={form.password}
+                  onChange={(e) => update('password', e.target.value)}
+                  placeholder="Create a password"
+                  autoComplete="new-password"
+                  required
+                />
+
+                <button
+                  type="button"
+                  className="login-password-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? '◉' : '◎'}
+                </button>
+              </div>
+
+              <div className="register-strength">
+                <div className="register-strength-heading">
+                  <span>Password strength</span>
+                  <strong>
+                    {form.password ? strengthLabels[strength] : 'Not entered'}
+                  </strong>
                 </div>
-                <div className={/[A-Z]/.test(form.password) ? 'criteria met' : 'criteria'}>
-                  {/[A-Z]/.test(form.password) ? '✓' : '○'} Uppercase letter
+
+                <div className="register-strength-track">
+                  <div
+                    className={`register-strength-fill strength-${strengthClasses[strength]}`}
+                    style={{ width: `${(strength / 5) * 100}%` }}
+                  />
                 </div>
-                <div className={/[a-z]/.test(form.password) ? 'criteria met' : 'criteria'}>
-                  {/[a-z]/.test(form.password) ? '✓' : '○'} Lowercase letter
-                </div>
-                <div className={/[0-9]/.test(form.password) ? 'criteria met' : 'criteria'}>
-                  {/[0-9]/.test(form.password) ? '✓' : '○'} Number
-                </div>
-                <div className={/[^A-Za-z0-9]/.test(form.password) ? 'criteria met' : 'criteria'}>
-                  {/[^A-Za-z0-9]/.test(form.password) ? '✓' : '○'} Special character
+
+                <div className="register-password-rules">
+                  {[
+                    [form.password.length >= 8, '8+ characters'],
+                    [/[A-Z]/.test(form.password), 'Uppercase'],
+                    [/[a-z]/.test(form.password), 'Lowercase'],
+                    [/[0-9]/.test(form.password), 'Number'],
+                    [/[^A-Za-z0-9]/.test(form.password), 'Special character'],
+                  ].map(([met, label]) => (
+                    <span key={label} className={met ? 'met' : ''}>
+                      {met ? '✓' : '○'} {label}
+                    </span>
+                  ))}
                 </div>
               </div>
             </div>
-          </label>
 
-          <label>
-            Confirm Password
-            <div className="password-field">
-              <input
-                type={showConfirmPassword ? 'text' : 'password'}
-                value={form.confirmPassword}
-                onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
-                required
-              />
-              <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="toggle-password">
-                <PasswordToggleIcon visible={showConfirmPassword} />
-              </button>
+            <div className="login-field">
+              <label htmlFor="confirm-password">Confirm Password</label>
+
+              <div className="login-password-wrapper">
+                <input
+                  id="confirm-password"
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  value={form.confirmPassword}
+                  onChange={(e) => update('confirmPassword', e.target.value)}
+                  placeholder="Re-enter your password"
+                  autoComplete="new-password"
+                  required
+                />
+
+                <button
+                  type="button"
+                  className="login-password-toggle"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showConfirmPassword ? '◉' : '◎'}
+                </button>
+              </div>
             </div>
-          </label>
 
-          <label>
-            Gender
-            <select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
-              <option>Male</option>
-              <option>Female</option>
-              <option>Other</option>
-            </select>
-          </label>
+            <button
+              type="submit"
+              className="login-submit"
+              disabled={loading}
+            >
+              {loading ? 'Creating account...' : 'Create Student Account'}
+              {!loading && <span>→</span>}
+            </button>
 
-          {form.role !== 'Admin' && (
-            <label>
-              Department
-              <input value={form.dept} onChange={(e) => setForm({ ...form, dept: e.target.value })} required />
-            </label>
-          )}
+          </form>
 
-          {form.role === 'Student' && (
-            <>
-              <label>
-                CGPA
-                <input type="number" step="0.01" value={form.cgpa} onChange={(e) => setForm({ ...form, cgpa: e.target.value })} required />
-              </label>
-              <label>
-                Year of Study
-                <input type="number" value={form.year_of_study} onChange={(e) => setForm({ ...form, year_of_study: e.target.value })} required />
-              </label>
-            </>
-          )}
+          <div className="login-bottom">
+            <span>Already registered?</span>
+            <Link to="/login">Sign in here</Link>
+          </div>
 
-          {form.role === 'Faculty' && (
-            <label>
-              Designation
-              <input value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} required />
-            </label>
-          )}
+          <div className="login-security-note">
+            <span>🔒</span>
+            Secure student registration
+          </div>
 
-          <button type="submit">Register</button>
-        </form>
-
-        <p className="auth-actions">
-          Already registered? <Link to="/login">Login here</Link>
-        </p>
-      </div>
+        </div>
+      </section>
     </div>
   )
 }
+

@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
 * {
   box-sizing: border-box;
 }
@@ -6,19 +8,47 @@ html,
 body,
 #root {
   min-height: 100%;
+  margin: 0;
+}
+
+:root {
+  font-family: 'Inter', sans-serif;
+  color: #24204A;
+  background: #F7F8FE;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
 }
 
 body {
   margin: 0;
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  background: #eef2f7;
-  color: #0f172a;
+  min-width: 320px;
+  min-height: 100vh;
+  font-family: 'Inter', sans-serif;
+  background:
+    radial-gradient(ellipse at 10% 10%, rgba(185, 169, 248, 0.35), transparent 40%),
+    radial-gradient(ellipse at 90% 80%, rgba(220, 235, 255, 0.8), transparent 40%),
+    #F7F8FE;
+  color: #24204A;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: 'Plus Jakarta Sans', sans-serif;
 }
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
+}
+
+button {
+  cursor: pointer;
 }
 
 a {

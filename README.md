@@ -12,13 +12,13 @@ It replaces fragmented manual tracking with a structured workflow where students
 ## Key Features
 
 ### Student
-- Register and securely log in.
+- Secure registration and login.
 - Browse available internship opportunities.
 - Check internship eligibility.
 - Submit internship applications.
 - Track application status and review history.
-- View faculty remarks.
-- Manage account password.
+- View faculty remarks and feedback.
+- Change account password.
 
 ### Faculty
 - View assigned applications.
@@ -41,13 +41,13 @@ It replaces fragmented manual tracking with a structured workflow where students
 |---|---|
 | Frontend | React, Vite, JavaScript, CSS |
 | Backend | Python, FastAPI |
-| Database | Oracle Database XE |
+| Database | Oracle Database XE 21c |
 | Database Driver | python-oracledb |
 | API Communication | Axios, REST API |
 | Authentication | JWT |
 | Password Security | PBKDF2-HMAC-SHA512 |
 
-## Architecture
+## System Architecture
 
 SIMS follows a three-tier architecture:
 
@@ -59,10 +59,12 @@ SIMS follows a three-tier architecture:
 
 ```text
 student-internship-system/
+│
 ├── backend/
 │   ├── db.py
 │   ├── main.py
 │   └── requirements.txt
+│
 ├── frontend/
 │   ├── package.json
 │   ├── package-lock.json
@@ -84,6 +86,15 @@ student-internship-system/
 │           ├── Login.jsx
 │           ├── Register.jsx
 │           └── ChangePassword.jsx
+│
+├── mkdir screenshots/
+│   ├── login.png
+│   ├── student-dashboard.png
+│   ├── applications.png
+│   ├── Approvals.png
+│   ├── faculty-dashboard.png
+│   └── admin-dashboard.png
+│
 ├── sims.sql
 └── README.md
 ```
@@ -108,8 +119,8 @@ cd student-internship-system
 
 - Start Oracle Database XE.
 - Ensure the required SIMS database schema and tables are created.
-- Create or configure an application database user with the required permissions.
-- Keep the database credentials private.
+- Configure an application database user with the required permissions.
+- Keep your database credentials private.
 
 ### 3. Configure the Backend
 
@@ -119,7 +130,7 @@ Navigate to the backend directory:
 cd backend
 ```
 
-Create a `.env` file with the following variables:
+Create a `.env` file inside the backend directory:
 
 ```env
 DB_DSN=localhost:1521/xepdb1
@@ -147,7 +158,7 @@ Backend URL:
 
 `http://127.0.0.1:8000`
 
-API documentation:
+Interactive API documentation:
 
 `http://127.0.0.1:8000/docs`
 
@@ -165,7 +176,7 @@ Install dependencies:
 npm install
 ```
 
-Create a `.env` file:
+Create a `.env` file inside the frontend directory:
 
 ```env
 VITE_API_URL=http://127.0.0.1:8000
@@ -185,11 +196,11 @@ Open the application at:
 
 - JWT-based authentication.
 - Role-based access control for Student, Faculty, and Admin users.
-- Secure password hashing using PBKDF2-HMAC-SHA512 with individual salts.
+- Password hashing using PBKDF2-HMAC-SHA512 with individual salts.
 - Protected API endpoints.
 - Failed-login tracking and account-locking support.
 - Password change functionality.
-- Token version validation for invalidating older sessions after password changes.
+- Token version validation to invalidate older sessions after password changes.
 
 ## Application Workflow
 
@@ -197,12 +208,34 @@ Open the application at:
 2. The student browses internships and submits an application.
 3. An administrator assigns the application to a faculty member.
 4. The faculty member reviews the application and provides a decision and remarks.
-5. The student can monitor the application status and review feedback.
-6. Administrators can oversee the overall process.
+5. The student monitors the application status and review feedback.
+6. Administrators oversee the overall process.
 
-## Screenshots
+## Application Screenshots
 
-Screenshots of the application will be added here to demonstrate the Student, Faculty, and Administrator interfaces.
+### Login Page
+
+![SIMS Login](<mkdir screenshots/login.png>)
+
+### Student Dashboard
+
+![Student Dashboard](<mkdir screenshots/student-dashboard.png>)
+
+### Student Applications
+
+![Student Applications](<mkdir screenshots/applications.png>)
+
+### Faculty Dashboard
+
+![Faculty Dashboard](<mkdir screenshots/faculty-dashboard.png>)
+
+### Faculty Approvals
+
+![Faculty Approvals](<mkdir screenshots/Approvals.png>)
+
+### Admin Dashboard
+
+![Admin Dashboard](<mkdir screenshots/admin-dashboard.png>)
 
 ## Future Improvements
 
@@ -217,28 +250,8 @@ Screenshots of the application will be added here to demonstrate the Student, Fa
 
 GitHub: [meghavardinip](https://github.com/meghavardinip)
 
+**Repository:** [Student Internship Management System](https://github.com/meghavardinip/student-internship-system)
+
 ---
 
 *Developed as part of BCSE302L – Database Systems.*
-
-
-## Application Screenshots
-
-### Login Page
-![SIMS Login](<mkdir screenshots/login.png>)
-
-### Student Dashboard
-![Student Dashboard](<mkdir screenshots/student-dashboard.png>)
-
-### Student Applications
-![Student Applications](<mkdir screenshots/applications.png>)
-
-### Faculty Dashboard
-![Faculty Dashboard](<mkdir screenshots/faculty-dashboard.png>)
-
-### Faculty Approvals
-![Faculty Approvals](<mkdir screenshots/Approvals.png>)
-
-### Admin Dashboard
-![Admin Dashboard](<mkdir screenshots/admin-dashboard.png>)
-

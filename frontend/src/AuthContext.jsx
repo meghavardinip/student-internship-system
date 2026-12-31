@@ -53,7 +53,10 @@ export function AuthProvider({ children }) {
   }
 
   const login = (userInfo) => setUser(userInfo)
-  const logout = () => setUser(null)
+  const logout = () => {
+    localStorage.removeItem('sims_token')
+    setUser(null)
+  }
   const clearNotification = () => {
     if (dismissTimer) clearTimeout(dismissTimer)
     setNotificationState(null)

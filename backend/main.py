@@ -48,40 +48,29 @@ def create_access_token(data: dict):
         JWT_SECRET_KEY,
         algorithm=JWT_ALGORITHM
     )
-
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security)
-):
-    token = credentials.credentials
-
+def get_user_role(connection, user_id: int) -> str:
+    cursor = connection.cursor()
     try:
-        payload = jwt.decode(
-            token,
-            JWT_SECRET_KEY,
-            algorithms=[JWT_ALGORITHM]
+        cursor.execute(
+            """
+            SELECT CASE
+                WHEN s.student_id IS NOT NULL THEN 'Student'
+                WHEN f.faculty_id IS NOT NULL THEN 'Faculty'
+                WHEN a.admin_id IS NOT NULL THEN 'Admin'
+                ELSE 'User'
+            END
+            FROM USER_BASE u
+            LEFT JOIN STUDENT s ON u.user_id = s.user_id
+            LEFT JOIN FACULTY f ON u.user_id = f.user_id
+            LEFT JOIN ADMIN a ON u.user_id = a.user_id
+            WHERE u.user_id = :1
+            """,
+            [user_id]
         )
-
-        user_id = payload.get("sub")
-
-        if not user_id:
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid authentication token"
-            )
-
-        return {
-            "user_id": int(user_id),
-            "role": payload.get("role"),
-            "email": payload.get("email")
-        }
-
-    except (JWTError, ValueError, TypeError):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired authentication token",
-            headers={"WWW-Authenticate": "Bearer"}
-        )
-
+        row = cursor.fetchone()
+        return row[0] if row else 'User'
+    finally:
+        cursor.close()
 def require_role(*allowed_roles):
     def role_checker(current_user=Depends(get_current_user)):
         if current_user.get("role") not in allowed_roles:
@@ -175,27 +164,79 @@ def verify_password(password: str, stored_hash: str, salt: Optional[str] = None)
         return hash_password_pbkdf2(password, salt) == stored_hash
     return hash_password(password) == stored_hash
 
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(security)
+):
+    token = credentials.credentials
 
-def get_user_role(connection, user_id: int) -> str:
-    cursor = connection.cursor()
-    cursor.execute(
-        """
-        SELECT CASE
-                 WHEN s.student_id IS NOT NULL THEN 'Student'
-                 WHEN f.faculty_id IS NOT NULL THEN 'Faculty'
-                 WHEN a.admin_id IS NOT NULL THEN 'Admin'
-                 ELSE 'User'
-               END AS role
-        FROM USER_BASE u
-        LEFT JOIN STUDENT s ON u.user_id = s.user_id
-        LEFT JOIN FACULTY f ON u.user_id = f.user_id
-        LEFT JOIN ADMIN a ON u.user_id = a.user_id
-        WHERE u.user_id = :1
-        """,
-        [user_id],
-    )
-    row = cursor.fetchone()
-    return row[0] if row else 'User'
+    try:
+        payload = jwt.decode(
+            token,
+            JWT_SECRET_KEY,
+            algorithms=[JWT_ALGORITHM]
+        )
+
+        user_id = int(payload.get("sub"))
+        token_version = payload.get("token_version")
+
+        if token_version is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid authentication token"
+            )
+
+        with get_connection() as connection:
+            cursor = connection.cursor()
+
+            cursor.execute(
+                """
+                SELECT u.is_active, l.token_version
+                FROM USER_BASE u
+                JOIN LOGIN l ON u.user_id = l.user_id
+                WHERE u.user_id = :1
+                """,
+                [user_id]
+            )
+
+            row = cursor.fetchone()
+            cursor.close()
+
+            if not row or row[0] != "Y":
+                raise HTTPException(
+                    status_code=403,
+                    detail="Account is inactive or does not exist"
+                )
+
+            if int(row[1]) != int(token_version):
+                raise HTTPException(
+                    status_code=401,
+                    detail="Session expired. Please log in again."
+                )
+
+            current_role = get_user_role(connection, user_id)
+
+            if current_role not in ("Student", "Faculty", "Admin"):
+                raise HTTPException(
+                    status_code=403,
+                    detail="User role is not authorized"
+                )
+
+        return {
+            "user_id": user_id,
+            "role": current_role,
+            "email": payload.get("email")
+        }
+
+    except HTTPException:
+        raise
+
+    except (JWTError, ValueError, TypeError):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired authentication token",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
 
 
 def get_sequence_value(
@@ -324,18 +365,16 @@ class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str
 
-
-
 @app.post("/auth/login")
 def auth_login(data: AuthRequest):
     try:
         with get_connection() as connection:
             backend = get_password_backend(connection)
 
-            if backend != 'login':
+            if backend != "login":
                 raise HTTPException(
                     status_code=500,
-                    detail='Authentication backend not available'
+                    detail="Authentication backend not available"
                 )
 
             cursor = connection.cursor()
@@ -351,12 +390,13 @@ def auth_login(data: AuthRequest):
                            b.is_active,
                            l.password_hash,
                            l.password_salt,
-                           l.is_locked
+                           l.is_locked,
+                           l.token_version
                     FROM USER_BASE b
                     JOIN LOGIN l ON b.user_id = l.user_id
                     WHERE l.username = :1
                     """,
-                    [data.identifier],
+                    [data.identifier]
                 )
 
                 row = cursor.fetchone()
@@ -364,7 +404,7 @@ def auth_login(data: AuthRequest):
                 if not row:
                     raise HTTPException(
                         status_code=401,
-                        detail='Invalid credentials'
+                        detail="Invalid credentials"
                     )
 
                 (
@@ -377,24 +417,25 @@ def auth_login(data: AuthRequest):
                     stored_hash,
                     stored_salt,
                     is_locked,
+                    token_version
                 ) = row
 
-                if is_locked == 'Y':
+                if is_locked == "Y":
                     raise HTTPException(
                         status_code=403,
-                        detail='Account locked after too many failed attempts'
+                        detail="Account locked after too many failed attempts"
                     )
 
                 if not data.password:
                     raise HTTPException(
                         status_code=400,
-                        detail='Password is required'
+                        detail="Password is required"
                     )
 
                 if not stored_hash or not stored_salt:
                     raise HTTPException(
                         status_code=401,
-                        detail='Invalid credentials'
+                        detail="Invalid credentials"
                     )
 
                 if not verify_password(
@@ -408,77 +449,79 @@ def auth_login(data: AuthRequest):
                         SET failed_attempts = NVL(failed_attempts, 0) + 1
                         WHERE user_id = :1
                         """,
-                        [user_id],
+                        [user_id]
                     )
                     connection.commit()
 
                     raise HTTPException(
                         status_code=401,
-                        detail='Invalid credentials'
+                        detail="Invalid credentials"
                     )
 
-                if is_active != 'Y':
+                if is_active != "Y":
                     raise HTTPException(
                         status_code=403,
-                        detail='User is inactive'
+                        detail="User is inactive"
                     )
 
                 cursor.execute(
                     """
                     UPDATE LOGIN
-                    SET failed_attempts = 0, is_locked = 'N'
+                    SET failed_attempts = 0,
+                        is_locked = 'N'
                     WHERE user_id = :1
                     """,
-                    [user_id],
+                    [user_id]
                 )
                 connection.commit()
 
                 role = get_user_role(connection, user_id)
 
                 result = {
-                    'user_id': user_id,
-                    'first_name': first_name,
-                    'last_name': last_name,
-                    'email': email,
-                    'gender': gender,
-                    'is_active': is_active,
-                    'role': role,
+                    "user_id": user_id,
+                    "first_name": first_name,
+                    "last_name": last_name,
+                    "email": email,
+                    "gender": gender,
+                    "is_active": is_active,
+                    "role": role
                 }
 
                 cursor.execute(
                     "SELECT student_id FROM STUDENT WHERE user_id = :1",
-                    [user_id],
+                    [user_id]
                 )
                 student_row = cursor.fetchone()
 
                 if student_row:
-                    result['student_id'] = student_row[0]
+                    result["student_id"] = student_row[0]
 
                 cursor.execute(
                     "SELECT faculty_id FROM FACULTY WHERE user_id = :1",
-                    [user_id],
+                    [user_id]
                 )
                 faculty_row = cursor.fetchone()
 
                 if faculty_row:
-                    result['faculty_id'] = faculty_row[0]
+                    result["faculty_id"] = faculty_row[0]
 
                 cursor.execute(
                     "SELECT admin_id FROM ADMIN WHERE user_id = :1",
-                    [user_id],
+                    [user_id]
                 )
                 admin_row = cursor.fetchone()
 
                 if admin_row:
-                    result['admin_id'] = admin_row[0]
+                    result["admin_id"] = admin_row[0]
 
             finally:
                 cursor.close()
 
             access_token = create_access_token({
                 "sub": str(user_id),
+                "email": email,
                 "role": role,
-                "email": email
+                "token_version": token_version
             })
 
             return {
@@ -490,10 +533,13 @@ def auth_login(data: AuthRequest):
     except HTTPException:
         raise
 
-    except oracledb.Error:
+    except oracledb.Error as e:
+        print("ORACLE LOGIN ERROR:", str(e))
+        print("ORACLE ERROR DETAILS:", e.args)
+
         raise HTTPException(
             status_code=500,
-            detail='Database operation failed'
+            detail="Database operation failed"
         )
 
 
@@ -917,13 +963,17 @@ def get_applications(
 
 
 @app.get("/applications/status/{status}")
-def get_applications_by_status(status: str):
+def get_applications_by_status(
+    status: str,
+    current_user=Depends(require_role("Admin"))
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
             cursor.execute(
                 """
-                SELECT application_id, applied_date, status, student_id, internship_id
+                SELECT application_id, applied_date, status,
+                       student_id, internship_id
                 FROM APPLICATION
                 WHERE status = :1
                 ORDER BY application_id DESC
@@ -931,16 +981,23 @@ def get_applications_by_status(status: str):
                 [status],
             )
             rows = cursor.fetchall()
-            return {"data": serialize_rows(rows, cursor), "count": len(rows)}
+            return {
+                "data": serialize_rows(rows, cursor),
+                "count": len(rows)
+            }
     except oracledb.Error as error:
         raise HTTPException(status_code=500, detail=str(error))
 
 
 @app.get("/applications/{app_id}/detail")
-def get_application_detail(app_id: int):
+def get_application_detail(
+    app_id: int,
+    current_user=Depends(get_current_user)
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
+
             cursor.execute(
                 """
                 SELECT a.application_id,
@@ -952,7 +1009,8 @@ def get_application_detail(app_id: int):
                        s.cgpa,
                        u.first_name || ' ' || u.last_name AS student_name,
                        i.title AS internship_title,
-                       c.company_name
+                       c.company_name,
+                       s.user_id
                 FROM APPLICATION a
                 JOIN STUDENT s ON a.student_id = s.student_id
                 JOIN USER_BASE u ON s.user_id = u.user_id
@@ -962,10 +1020,52 @@ def get_application_detail(app_id: int):
                 """,
                 [app_id],
             )
+
             row = cursor.fetchone()
+
             if not row:
-                raise HTTPException(status_code=404, detail="Application not found")
-            return serialize_row(row, cursor)
+                raise HTTPException(
+                    status_code=404,
+                    detail="Application not found"
+                )
+
+            role = current_user.get("role")
+            user_id = current_user.get("user_id")
+
+            if role == "Student":
+                if row[-1] != user_id:
+                    raise HTTPException(
+                        status_code=403,
+                        detail="You can only view your own applications"
+                    )
+
+            elif role == "Faculty":
+                cursor.execute(
+                    """
+                    SELECT 1
+                    FROM FACULTY f
+                    JOIN APPROVAL ap
+                      ON f.faculty_id = ap.faculty_id
+                    WHERE f.user_id = :1
+                      AND ap.application_id = :2
+                    """,
+                    [user_id, app_id]
+                )
+
+                if not cursor.fetchone():
+                    raise HTTPException(
+                        status_code=403,
+                        detail="This application is not assigned to you"
+                    )
+
+            elif role != "Admin":
+                raise HTTPException(
+                    status_code=403,
+                    detail="You do not have permission to view this application"
+                )
+
+            return serialize_row(row[:-1], cursor)
+
     except oracledb.Error as error:
         raise HTTPException(status_code=500, detail=str(error))
 
@@ -1012,7 +1112,7 @@ def delete_application(
 
 
 @app.get("/companies")
-def get_companies():
+def get_companies(current_user=Depends(get_current_user)):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
@@ -1026,18 +1126,38 @@ def get_companies():
 
 
 @app.post("/companies")
-def create_company(data: CompanyRequest):
+def create_company(
+    data: CompanyRequest,
+    current_user: dict = Depends(require_role("Admin"))
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
-            cursor.execute(
-                "INSERT INTO COMPANY (company_id, company_name, city, state) VALUES (seq_company.NEXTVAL, :1, :2, :3)",
-                [data.company_name, data.city, data.state],
-            )
-            connection.commit()
-            return {"message": "Company created successfully"}
-    except oracledb.Error as error:
-        raise HTTPException(status_code=500, detail=str(error))
+
+            try:
+                cursor.execute(
+                    """
+                    INSERT INTO COMPANY
+                    (company_id, company_name, city, state)
+                    VALUES (seq_company.NEXTVAL, :1, :2, :3)
+                    """,
+                    [data.company_name, data.city, data.state]
+                )
+
+                connection.commit()
+
+                return {
+                    "message": "Company created successfully"
+                }
+
+            finally:
+                cursor.close()
+
+    except oracledb.Error:
+        raise HTTPException(
+            status_code=500,
+            detail="Database operation failed"
+        )
 
 
 @app.put("/companies/{company_id}/deactivate")
@@ -1081,9 +1201,11 @@ def get_internships():
     except oracledb.Error as error:
         raise HTTPException(status_code=500, detail=str(error))
 
-
 @app.post("/internships")
-def create_internship(data: InternshipRequest):
+def create_internship(
+    data: InternshipRequest,
+    current_user=Depends(require_role("Admin"))
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
@@ -1098,7 +1220,10 @@ def create_internship(data: InternshipRequest):
 
 
 @app.get("/internships/{internship_id}/eligibility")
-def get_internship_eligibility(internship_id: int):
+def get_internship_eligibility(
+    internship_id: int,
+    current_user=Depends(get_current_user)
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
@@ -1125,7 +1250,10 @@ def get_internship_eligibility(internship_id: int):
 
 
 @app.put("/internships/{internship_id}/toggle")
-def toggle_internship(internship_id: int):
+def toggle_internship(
+    internship_id: int,
+    current_user=Depends(require_role("Admin"))
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
@@ -1360,11 +1488,14 @@ def update_approval(
                 "message": "Approval decision updated successfully"
             }
 
-    except oracledb.Error:
+    except oracledb.Error as e:
+        print("APPROVAL UPDATE ERROR:", str(e))
+        print("ERROR DETAILS:", e.args)
         raise HTTPException(
             status_code=500,
-            detail="Database error while updating approval"
+            detail="Approval update failed"
         )
+    
 @app.get("/approvals/{application_id}/history")
 def get_approval_history(
     application_id: int,
@@ -1694,7 +1825,9 @@ def delete_remark(
 
 
 @app.get("/dashboard/stats")
-def get_dashboard_stats():
+def get_dashboard_stats(
+    current_user=Depends(require_role("Admin"))
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
@@ -1722,7 +1855,9 @@ def get_dashboard_stats():
 
 
 @app.get("/audit-log")
-def get_audit_log():
+def get_audit_log(
+    current_user=Depends(require_role("Admin"))
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
@@ -1736,7 +1871,9 @@ def get_audit_log():
 
 
 @app.get("/users")
-def get_users():
+def get_users(
+    current_user=Depends(require_role("Admin"))
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
@@ -1768,7 +1905,10 @@ def get_users():
 
 
 @app.put("/users/{user_id}/toggle")
-def toggle_user(user_id: int):
+def toggle_user(
+    user_id: int,
+    current_user=Depends(require_role("Admin"))
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
@@ -1785,7 +1925,9 @@ def toggle_user(user_id: int):
 
 
 @app.get("/students")
-def get_students():
+def get_students(
+    current_user=Depends(require_role("Admin"))
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
@@ -1809,9 +1951,10 @@ def get_students():
     except oracledb.Error as error:
         raise HTTPException(status_code=500, detail=str(error))
 
-
 @app.get("/faculty")
-def get_faculty():
+def get_faculty(
+    current_user=Depends(require_role("Admin"))
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
@@ -1835,7 +1978,9 @@ def get_faculty():
 
 
 @app.get("/admin")
-def get_admin():
+def get_admin(
+    current_user=Depends(require_role("Admin"))
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
@@ -1858,8 +2003,6 @@ def get_admin():
         raise HTTPException(status_code=500, detail=str(error))
 
 
-@app.post("/students")
-def create_student(data: StudentCreateRequest):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
@@ -1881,7 +2024,10 @@ def create_student(data: StudentCreateRequest):
 
 
 @app.post("/faculty")
-def create_faculty(data: FacultyCreateRequest):
+def create_faculty(
+    data: FacultyCreateRequest,
+    current_user=Depends(require_role("Admin"))
+):
     try:
         with get_connection() as connection:
             cursor = connection.cursor()
